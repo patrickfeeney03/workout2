@@ -20,6 +20,7 @@
 
 import { allRows, bind, chunk, first, IN_CLAUSE_CHUNK, insertId, placeholders, run, type Db } from '$lib/server/db';
 import {
+	optFloat,
 	optStr,
 	workoutExerciseFromRow,
 	workoutFromRow,
@@ -479,11 +480,22 @@ export interface SaveWorkoutExerciseResult {
 	saved: boolean;
 	status: string | null;
 	lastSetAt: string | null;
+	/** Posted values this save stored as a set's plan; `null` where that field was not planned. */
+	newPlans: NewSetPlan[];
+}
+
+export interface NewSetPlan {
+	id: number;
+	reps: number | null;
+	weight: number | null;
 }
 
 /**
  * Saves every posted set of one workout exercise, plus its rest and notes, as a single atomic
  * `db.batch`, then completes the workout when every active set has both actual reps and weight.
+ *
+ * A set with neither a plan nor an actual value for reps (or weight) has not been planned yet, so
+ * the posted value becomes its plan and the actual stays empty. Every later value is the actual.
  * The completion statement runs second to last, so it sees the just-updated values; a final
  * `SELECT` in the same batch returns the resulting status and last set time (no extra round trip).
  *
@@ -532,16 +544,28 @@ export async function saveWorkoutExercise(
 		);
 	}
 
+	// SQLite evaluates every SET expression against the row as it was, so both CASEs see the same
+	// "not planned yet" state.
 	for (const update of updates) {
 		statements.push(
 			bind(
 				db,
 				`UPDATE workout_sets
-				SET actual_reps = ?, actual_weight = ?, set_type = ?, notes = ?
+				SET target_reps = CASE WHEN target_reps IS NULL AND actual_reps IS NULL
+						THEN ? ELSE target_reps END,
+					actual_reps = CASE WHEN target_reps IS NULL AND actual_reps IS NULL
+						THEN NULL ELSE ? END,
+					target_weight = CASE WHEN target_weight IS NULL AND actual_weight IS NULL
+						THEN ? ELSE target_weight END,
+					actual_weight = CASE WHEN target_weight IS NULL AND actual_weight IS NULL
+						THEN NULL ELSE ? END,
+					set_type = ?, notes = ?
 				WHERE id = ? AND workout_exercise_id = ? AND is_deleted = 0
 					AND ${ownerExists}`,
 				[
 					update.actualReps,
+					update.actualReps,
+					update.actualWeight,
 					update.actualWeight,
 					update.setType,
 					update.notes,
@@ -588,6 +612,18 @@ export async function saveWorkoutExercise(
 		)
 	);
 
+	// Read the sets back to find which posted values became plans.
+	const setsRead =
+		statements.push(
+			bind(
+				db,
+				`SELECT id, target_reps, target_weight, actual_reps, actual_weight
+				FROM workout_sets
+				WHERE workout_exercise_id = ? AND is_deleted = 0 AND ${ownerExists}`,
+				[workoutExerciseId, workoutExerciseId, userId]
+			)
+		) - 1;
+
 	// Final read in the same batch: a row means the exercise is owned and gives the caller the
 	// resulting status and last set time without another round trip.
 	statements.push(
@@ -606,9 +642,30 @@ export async function saveWorkoutExercise(
 	const results = await db.batch<Row>(statements);
 	const statusRow = results[results.length - 1]?.results?.[0];
 	if (!statusRow) {
-		return { saved: false, status: null, lastSetAt: null };
+		return { saved: false, status: null, lastSetAt: null, newPlans: [] };
 	}
-	return { saved: true, status: optStr(statusRow.status), lastSetAt: optStr(statusRow.last_set_at) };
+
+	const savedSets = new Map((results[setsRead]?.results ?? []).map((row) => [Number(row.id), row]));
+	const newPlans: NewSetPlan[] = [];
+	for (const update of updates) {
+		const row = savedSets.get(update.id);
+		if (!row) continue;
+		// A posted value that did not end up as the actual was stored as the plan.
+		const reps =
+			update.actualReps !== null && row.actual_reps === null ? optFloat(row.target_reps) : null;
+		const weight =
+			update.actualWeight !== null && row.actual_weight === null
+				? optFloat(row.target_weight)
+				: null;
+		if (reps !== null || weight !== null) newPlans.push({ id: update.id, reps, weight });
+	}
+
+	return {
+		saved: true,
+		status: optStr(statusRow.status),
+		lastSetAt: optStr(statusRow.last_set_at),
+		newPlans
+	};
 }
 
 export async function deleteWorkoutExercise(

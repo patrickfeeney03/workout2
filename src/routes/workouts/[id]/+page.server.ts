@@ -148,9 +148,14 @@ export const actions: Actions = {
 			error(404, 'Not found');
 		}
 
-		// `status` and `lastSetAt` let the page show the auto-completed state and the new "Last set"
-		// time without re-running the whole load.
-		return { saved: true, status: result.status, lastSetAt: result.lastSetAt };
+		// `status`, `lastSetAt` and `newPlans` let the page show the auto-completed state, the new
+		// "Last set" time and freshly planned sets without re-running the whole load.
+		return {
+			saved: true,
+			status: result.status,
+			lastSetAt: result.lastSetAt,
+			newPlans: result.newPlans
+		};
 	},
 
 	add_exercise: async ({ request, locals, url, params }) => {

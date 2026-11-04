@@ -37,6 +37,31 @@
 		return latest ? `${latest.replace('T', ' ').slice(0, 16)} UTC` : null;
 	}
 
+	/** Plans that saves stored since the page data loaded, keyed by set id. The server stores the
+	 * first value typed into an unplanned set as its plan (see `saveWorkoutExercise`). */
+	const savedPlans = $state<Record<number, { reps?: number; weight?: number }>>({});
+
+	/** Show each new plan as its input's placeholder and clear the value that became the plan. */
+	function showNewPlans(plans: { id: number; reps: number | null; weight: number | null }[]) {
+		for (const { id, reps, weight } of plans) {
+			savedPlans[id] ??= {};
+			if (reps !== null) {
+				savedPlans[id].reps = reps;
+				clearPlannedInput(`sets[${id}][actual_reps]`, reps);
+			}
+			if (weight !== null) {
+				savedPlans[id].weight = weight;
+				clearPlannedInput(`sets[${id}][actual_weight]`, weight);
+			}
+		}
+	}
+
+	/** Clear an input whose value became the plan; keep anything typed since the save was sent. */
+	function clearPlannedInput(name: string, plan: number) {
+		const input = document.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+		if (input && input.value !== '' && Number(input.value) === plan) input.value = '';
+	}
+
 	/** Auto-save on change: submit the enclosing form, keep the values the user just typed. */
 	function autoSave(event: Event) {
 		const element = event.currentTarget as HTMLFormElement | null;
@@ -104,9 +129,13 @@
 					// The server returns the (possibly auto-completed) status and the new last set time so
 					// the page can reflect them without re-running the whole load; any other success falls
 					// back to the loaded data.
-					const saved = result.data as { status?: unknown; lastSetAt?: unknown } | undefined;
+					const saved = result.data as
+						| { status?: unknown; lastSetAt?: unknown; newPlans?: unknown }
+						| undefined;
 					workoutStatus = typeof saved?.status === 'string' ? saved.status : null;
 					if (typeof saved?.lastSetAt === 'string') lastSetAt[name] = saved.lastSetAt;
+					// Before the queued save below reads the form, so it does not post the plan as done.
+					if (Array.isArray(saved?.newPlans)) showNewPlans(saved.newPlans);
 					const next = queued.get(name);
 					queued.delete(name);
 					if (next) {
@@ -415,6 +444,8 @@
 
 				<div class="set-rows">
 					{#each item.sets as set (set.id)}
+						{@const plannedReps = savedPlans[set.id]?.reps ?? set.targetReps}
+						{@const plannedWeight = savedPlans[set.id]?.weight ?? set.targetWeight}
 						<div class="set-row">
 							<div class="move-col">
 								<button
@@ -447,9 +478,10 @@
 										inputmode="decimal"
 										name={`sets[${set.id}][actual_reps]`}
 										value={set.actualReps === null ? '' : String(set.actualReps)}
-										placeholder={set.targetReps === null ? ' ' : String(set.targetReps)}
-										title={`Target reps: ${set.targetReps ?? '—'}`}
+										placeholder={plannedReps === null ? ' ' : String(plannedReps)}
+										title={`Target reps: ${plannedReps ?? '—'}`}
 										aria-label="Actual reps"
+										data-unplanned={(plannedReps === null && set.actualReps === null) || undefined}
 									/>
 									<div class="field-inline">
 										<input
@@ -459,9 +491,11 @@
 											inputmode="decimal"
 											name={`sets[${set.id}][actual_weight]`}
 											value={set.actualWeight === null ? '' : String(set.actualWeight)}
-											placeholder={set.targetWeight === null ? ' ' : String(set.targetWeight)}
-											title={`Target weight: ${set.targetWeight ?? '—'} kg`}
+											placeholder={plannedWeight === null ? ' ' : String(plannedWeight)}
+											title={`Target weight: ${plannedWeight ?? '—'} kg`}
 											aria-label="Actual weight"
+											data-unplanned={(plannedWeight === null && set.actualWeight === null) ||
+												undefined}
 										/>
 										<span class="faint small">kg</span>
 									</div>
@@ -474,15 +508,16 @@
 										<option value="working">working</option>
 										<option value="warmup">warmup</option>
 									</select>
-									<HoldToDelete
-										label="×"
-										class="icon-btn delete-btn"
+									<button
+										type="submit"
 										formaction="?/delete_set"
 										name="set_id"
 										value={set.id}
-										title="Hold to delete set"
-										aria-label="Hold to delete set"
-									/>
+										class="icon-btn delete-btn"
+										title="Delete set"
+										aria-label="Delete set"
+										onclick={confirmSubmit(`Delete set ${set.setNumber}?`)}>×</button
+									>
 								</div>
 								<textarea
 									class="set-notes"
@@ -713,7 +748,8 @@
 		opacity: 1;
 	}
 
-	.set-main input:not(:placeholder-shown) {
+	/* No plan yet: the server saves what is typed here as the plan, so it is not a logged value. */
+	.set-main input:not(:placeholder-shown):not([data-unplanned]) {
 		color: var(--accent);
 		border-color: color-mix(in oklab, var(--accent) 60%, var(--border-strong));
 		background: color-mix(in oklab, var(--accent) 14%, var(--bg-inset));
@@ -759,7 +795,7 @@
 		}
 	}
 
-	:global(.delete-btn) {
+	.delete-btn {
 		color: var(--text-faint);
 		border-color: transparent;
 		background: transparent;
@@ -769,7 +805,7 @@
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		:global(.delete-btn):hover {
+		.delete-btn:hover {
 			color: var(--danger);
 			border-color: transparent;
 		}

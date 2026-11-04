@@ -22,6 +22,17 @@ function setUpdate(
 	return { id, actualReps, actualWeight, setType: 'working', notes: null, ...extra };
 }
 
+/** A set that already has a plan, so posted values are logged as actuals. */
+function seedPlannedSet(seed: Parameters<typeof seedWorkoutSet>[0]): Promise<number> {
+	return seedWorkoutSet({ targetReps: 8, targetWeight: 80, ...seed });
+}
+
+async function setValues(): Promise<Record<string, unknown>[]> {
+	return queryAll(
+		'SELECT id, target_reps, target_weight, actual_reps, actual_weight FROM workout_sets ORDER BY id'
+	);
+}
+
 async function workoutStatus(workoutId: number): Promise<string | null> {
 	const row = await queryOne<{ status: string }>('SELECT status FROM workouts WHERE id = ?', [
 		workoutId
@@ -36,9 +47,9 @@ describe('saveWorkoutExercise', () => {
 		await seedExercise({ id: 5, userId: 1 });
 		await seedWorkout({ id: 1, userId: 1 });
 		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
-		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
-		await seedWorkoutSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
-		await seedWorkoutSet({ id: 102, workoutExerciseId: 10, setNumber: 3 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
+		await seedPlannedSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
+		await seedPlannedSet({ id: 102, workoutExerciseId: 10, setNumber: 3 });
 
 		const result = await saveWorkoutExercise(
 			db,
@@ -81,8 +92,8 @@ describe('saveWorkoutExercise', () => {
 		await seedWorkout({ id: 1, userId: 1 });
 		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
 		await seedWorkoutExercise({ id: 11, workoutId: 1, exerciseId: 6, sortOrder: 2 });
-		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
-		await seedWorkoutSet({ id: 200, workoutExerciseId: 11, setNumber: 1 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
+		await seedPlannedSet({ id: 200, workoutExerciseId: 11, setNumber: 1 });
 
 		// 200 belongs to exercise 11 even though it is owned by the same user; a form for exercise 10
 		// must not be able to edit it.
@@ -101,7 +112,7 @@ describe('saveWorkoutExercise', () => {
 		await seedExercise({ id: 5, userId: 1 });
 		await seedWorkout({ id: 1, userId: 1 });
 		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
-		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1, isDeleted: 1 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1, isDeleted: 1 });
 
 		await saveWorkoutExercise(db, 1, 10, [setUpdate(100, 10, 100)]);
 
@@ -118,7 +129,7 @@ describe('saveWorkoutExercise', () => {
 		await seedExercise({ id: 5, userId: 2 });
 		await seedWorkout({ id: 1, userId: 2 });
 		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
-		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
 
 		const result = await saveWorkoutExercise(db, 1, 10, [setUpdate(100, 10, 100)]);
 
@@ -136,8 +147,8 @@ describe('saveWorkoutExercise', () => {
 		await seedExercise({ id: 5, userId: 1 });
 		await seedWorkout({ id: 1, userId: 1 });
 		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
-		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
-		await seedWorkoutSet({ id: 101, workoutExerciseId: 10, setNumber: 2, isDeleted: 1 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
+		await seedPlannedSet({ id: 101, workoutExerciseId: 10, setNumber: 2, isDeleted: 1 });
 		// Setting modified_at explicitly skips the trigger, so these stamps stick.
 		await run("UPDATE workout_sets SET modified_at = '2026-01-01 00:00:00' WHERE id = 100");
 		await run("UPDATE workout_sets SET modified_at = '2099-01-01 00:00:00' WHERE id = 101");
@@ -158,8 +169,8 @@ describe('saveWorkoutExercise', () => {
 		await seedExercise({ id: 5, userId: 1 });
 		await seedWorkout({ id: 1, userId: 1, status: 'planned' });
 		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
-		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
-		await seedWorkoutSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
+		await seedPlannedSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
 
 		await saveWorkoutExercise(db, 1, 10, [setUpdate(100, 8, 80), setUpdate(101, 8, 82)]);
 
@@ -172,13 +183,68 @@ describe('saveWorkoutExercise', () => {
 		await seedExercise({ id: 5, userId: 1 });
 		await seedWorkout({ id: 1, userId: 1, status: 'planned' });
 		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
-		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
-		await seedWorkoutSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
+		await seedPlannedSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
 
 		const result = await saveWorkoutExercise(db, 1, 10, [setUpdate(100, 8, 80), setUpdate(101, 8, null)]);
 
 		expect(result.status).toBe('planned');
 		expect(await workoutStatus(1)).toBe('planned');
+	});
+
+	it('stores the first values typed into an unplanned set as its plan', async () => {
+		const db = getDb();
+		await seedUser({ id: 1 });
+		await seedExercise({ id: 5, userId: 1 });
+		await seedWorkout({ id: 1, userId: 1, status: 'planned' });
+		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
+		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
+		await seedWorkoutSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
+
+		// Set 101 only gets reps typed so far.
+		const result = await saveWorkoutExercise(db, 1, 10, [
+			setUpdate(100, 10, 50),
+			setUpdate(101, 12, null)
+		]);
+
+		expect(result.newPlans).toEqual([
+			{ id: 100, reps: 10, weight: 50 },
+			{ id: 101, reps: 12, weight: null }
+		]);
+		expect(await setValues()).toEqual([
+			{ id: 100, target_reps: 10, target_weight: 50, actual_reps: null, actual_weight: null },
+			{ id: 101, target_reps: 12, target_weight: null, actual_reps: null, actual_weight: null }
+		]);
+		// A plan is not a logged set, so the workout stays planned.
+		expect(result.status).toBe('planned');
+
+		// Once planned, the same field logs actuals; the still unplanned weight becomes a plan.
+		const next = await saveWorkoutExercise(db, 1, 10, [
+			setUpdate(100, 9, 52.5),
+			setUpdate(101, 12, 40)
+		]);
+
+		expect(next.newPlans).toEqual([{ id: 101, reps: null, weight: 40 }]);
+		expect(await setValues()).toEqual([
+			{ id: 100, target_reps: 10, target_weight: 50, actual_reps: 9, actual_weight: 52.5 },
+			{ id: 101, target_reps: 12, target_weight: 40, actual_reps: 12, actual_weight: null }
+		]);
+	});
+
+	it('logs actuals for a set that has an actual but no plan', async () => {
+		const db = getDb();
+		await seedUser({ id: 1 });
+		await seedExercise({ id: 5, userId: 1 });
+		await seedWorkout({ id: 1, userId: 1 });
+		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
+		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1, actualReps: 8, actualWeight: 60 });
+
+		const result = await saveWorkoutExercise(db, 1, 10, [setUpdate(100, 9, 62.5)]);
+
+		expect(result.newPlans).toEqual([]);
+		expect(await setValues()).toEqual([
+			{ id: 100, target_reps: null, target_weight: null, actual_reps: 9, actual_weight: 62.5 }
+		]);
 	});
 
 	it('does not complete a workout that has no sets at all', async () => {
@@ -199,8 +265,8 @@ describe('saveWorkoutExercise', () => {
 		await seedExercise({ id: 5, userId: 1 });
 		await seedWorkout({ id: 1, userId: 1, status: 'planned' });
 		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
-		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1, isDeleted: 1 });
-		await seedWorkoutSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1, isDeleted: 1 });
+		await seedPlannedSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
 
 		// The deleted set has no actuals, but it must not block completion of the active set.
 		await saveWorkoutExercise(db, 1, 10, [setUpdate(101, 8, 80)]);
@@ -214,8 +280,8 @@ describe('saveWorkoutExercise', () => {
 		await seedExercise({ id: 5, userId: 1 });
 		await seedWorkout({ id: 1, userId: 1 });
 		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1, targetRest: 'old' });
-		await seedWorkoutSet({ id: 100, workoutExerciseId: 10, setNumber: 1, actualReps: 1, actualWeight: 1 });
-		await seedWorkoutSet({ id: 101, workoutExerciseId: 10, setNumber: 2, actualReps: 2, actualWeight: 2 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1, actualReps: 1, actualWeight: 1 });
+		await seedPlannedSet({ id: 101, workoutExerciseId: 10, setNumber: 2, actualReps: 2, actualWeight: 2 });
 
 		// Force the second set update to abort so the first update (and the rest change) must roll back.
 		await db
