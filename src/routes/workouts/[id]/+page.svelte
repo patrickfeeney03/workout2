@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { applyAction, enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import HoldToDelete from '$lib/components/HoldToDelete.svelte';
 	import SaveState from '$lib/components/SaveState.svelte';
@@ -47,7 +48,7 @@
 	//
 	// Every form saves independently and shows its own saving/saved/error state. Saves are
 	// serialized per form: while one request is in flight another change is remembered and
-	// resubmitted as soon as the first response lands. The resubmission starts *before* `update()`
+	// resubmitted as soon as the first response lands. The resubmission starts *before* any data reload
 	// re-renders the server data, so it captures the newest values the user typed — a slow earlier
 	// response can never overwrite a newer edit.
 	// -------------------------------------------------------------------------
@@ -77,8 +78,8 @@
 	/**
 	 * `use:enhance` handler for one form. `invalidateAll: false` keeps single-field auto-saves from
 	 * re-running the whole D1-backed page load (the server stores exactly what was posted, so the
-	 * page data would not change anyway). The default keeps the form values instead of resetting
-	 * them, so a failed save never loses what the user typed.
+	 * page data would not change anyway). Form values are never reset, so a failed save never loses
+	 * what the user typed.
 	 */
 	function enhanceForm(name: string, options: { invalidateAll?: boolean } = {}): SubmitFunction {
 		return ({ formElement, submitter, cancel }) => {
@@ -93,10 +94,10 @@
 
 			// Buttons with their own `formaction` (move / add / delete a set or exercise) change what
 			// the page shows, so those always reload the data.
-			const invalidateAll =
+			const reloadData =
 				submitter?.hasAttribute('formaction') || (options.invalidateAll ?? true);
 
-			return async ({ result, update }) => {
+			return async ({ result }) => {
 				inFlight.delete(name);
 
 				if (result.type === 'success') {
@@ -110,28 +111,18 @@
 					queued.delete(name);
 					if (next) {
 						try {
-							// Captures the newest values before `update()` can re-render them over.
+							// Captures the newest values before a data reload can re-render them over.
 							next.form.requestSubmit(next.submitter ?? undefined);
 						} catch {
 							// The queued button is no longer in the form; the typed values are still there,
 							// so a manual save or the next change submits them.
 						}
 					}
-					// SvelteKit's default action update resets focus to the body after success.
-					// Capture the control that is focused when the response arrives and restore it
-					// only if the update actually stole focus; this never overrides a newer user focus.
-					const focusTarget =
-						document.activeElement instanceof HTMLElement &&
-						document.activeElement !== document.body
-							? document.activeElement
-							: null;
-					await update({ reset: false, invalidateAll });
-					if (
-						focusTarget?.isConnected &&
-						document.activeElement === document.body
-					) {
-						focusTarget.focus({ preventScroll: true });
-					}
+					// Not `update()`: its `applyAction` moves focus to <body> on every success, which
+					// blurs the input the user has moved on to and is typing in, and that blur fires
+					// another `change` (another save, another blur...). This page never reads the
+					// `form` prop, so a success only needs fresh data when the action changed the page.
+					if (reloadData) await invalidateAll();
 					if (!next) setSaveState(name, 'saved');
 					return;
 				}
