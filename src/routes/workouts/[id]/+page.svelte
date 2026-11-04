@@ -363,6 +363,8 @@
 				...item.sets.map((set) => set.modifiedAt),
 				lastSetAt[`exercise-${wex.id}`]
 			])}
+			<!-- Tab only walks each set's reps, weight and notes; every other control in the card has
+			     tabindex="-1" and is click / tap only. -->
 			<form
 				method="POST"
 				action="?/update_workout_sets"
@@ -380,6 +382,7 @@
 							formaction="?/move_exercise"
 							name="direction"
 							value="up"
+							tabindex="-1"
 							class="icon-btn move-btn"
 							title="Move exercise up"
 							aria-label="Move exercise up">▲</button
@@ -389,6 +392,7 @@
 							formaction="?/move_exercise"
 							name="direction"
 							value="down"
+							tabindex="-1"
 							class="icon-btn move-btn"
 							title="Move exercise down"
 							aria-label="Move exercise down">▼</button
@@ -397,7 +401,7 @@
 
 					<div class="exercise-title">
 						{#if exercise}
-							<a href={`/exercises/${exercise.id}`}><h3>{exercise.name}</h3></a>
+							<a href={`/exercises/${exercise.id}`} tabindex="-1"><h3>{exercise.name}</h3></a>
 						{:else}
 							<h3>Unknown exercise</h3>
 						{/if}
@@ -415,6 +419,7 @@
 					<button
 						type="submit"
 						formaction="?/delete_exercise"
+						tabindex="-1"
 						class="btn btn-danger btn-sm"
 						onclick={confirmSubmit('Remove this exercise from the workout?')}>Remove</button
 					>
@@ -427,6 +432,7 @@
 						name="target_rest"
 						value={wex.targetRest ?? ''}
 						placeholder="x mins"
+						tabindex="-1"
 						class="small-input wide"
 					/>
 				</div>
@@ -437,6 +443,7 @@
 						id={`wex-notes-${wex.id}`}
 						class="exercise-notes"
 						name="workout_exercise_notes"
+						tabindex="-1"
 						rows="1"
 						placeholder="e.g. any special warm-up routine for this exercise">{wex.notes ?? ''}</textarea
 					>
@@ -453,6 +460,7 @@
 									formaction="?/move_set_up"
 									name="set_id"
 									value={set.id}
+									tabindex="-1"
 									class="icon-btn move-btn"
 									title="Move set up"
 									aria-label="Move set up">▲</button
@@ -462,6 +470,7 @@
 									formaction="?/move_set_down"
 									name="set_id"
 									value={set.id}
+									tabindex="-1"
 									class="icon-btn move-btn"
 									title="Move set down"
 									aria-label="Move set down">▼</button
@@ -501,6 +510,7 @@
 									</div>
 									<select
 										class="type-select"
+										tabindex="-1"
 										name={`sets[${set.id}][set_type]`}
 										value={set.setType}
 										aria-label="Set type"
@@ -513,6 +523,7 @@
 										formaction="?/delete_set"
 										name="set_id"
 										value={set.id}
+										tabindex="-1"
 										class="icon-btn delete-btn"
 										title="Delete set"
 										aria-label="Delete set"
@@ -534,11 +545,13 @@
 				</div>
 
 				<div class="row">
-					<button type="submit" formaction="?/add_blank_set_start" class="btn btn-sm">
+					<button type="submit" formaction="?/add_blank_set_start" tabindex="-1" class="btn btn-sm">
 						+ Warm-up set (top)
 					</button>
-					<button type="submit" formaction="?/add_blank_set" class="btn btn-sm">+ Add set</button>
-					<button type="submit" class="btn btn-sm btn-primary">Save sets</button>
+					<button type="submit" formaction="?/add_blank_set" tabindex="-1" class="btn btn-sm"
+						>+ Add set</button
+					>
+					<button type="submit" tabindex="-1" class="btn btn-sm btn-primary">Save sets</button>
 					<SaveState state={saveStates[`exercise-${wex.id}`] ?? 'idle'} />
 				</div>
 			</form>
