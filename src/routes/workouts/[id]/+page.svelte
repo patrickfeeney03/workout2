@@ -456,7 +456,7 @@
 										inputmode="decimal"
 										name={`sets[${set.id}][actual_reps]`}
 										value={set.actualReps === null ? '' : String(set.actualReps)}
-										placeholder={set.targetReps === null ? '' : String(set.targetReps)}
+										placeholder={set.targetReps === null ? ' ' : String(set.targetReps)}
 										title={`Target reps: ${set.targetReps ?? '—'}`}
 										aria-label="Actual reps"
 									/>
@@ -468,7 +468,7 @@
 											inputmode="decimal"
 											name={`sets[${set.id}][actual_weight]`}
 											value={set.actualWeight === null ? '' : String(set.actualWeight)}
-											placeholder={set.targetWeight === null ? '' : String(set.targetWeight)}
+											placeholder={set.targetWeight === null ? ' ' : String(set.targetWeight)}
 											title={`Target weight: ${set.targetWeight ?? '—'} kg`}
 											aria-label="Actual weight"
 										/>
@@ -713,6 +713,19 @@
 
 	.set-main .field-inline {
 		gap: 0.25rem;
+	}
+
+	/* Target values show as faint placeholders; logged values turn green so filled sets stand out.
+	   Empty targets use a ' ' placeholder because :placeholder-shown never matches an empty one. */
+	.set-main input::placeholder {
+		color: var(--text-faint);
+		opacity: 1;
+	}
+
+	.set-main input:not(:placeholder-shown) {
+		color: var(--accent);
+		border-color: color-mix(in oklab, var(--accent) 60%, var(--border-strong));
+		background: color-mix(in oklab, var(--accent) 14%, var(--bg-inset));
 	}
 
 	/* Mobile-first: keep reps / weight compact so the set type stays on the same row. */
