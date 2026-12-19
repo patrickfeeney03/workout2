@@ -33,7 +33,7 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		pattern,
 		movementPatterns,
 		images,
-		history: Object.values(history)
+		history
 	};
 };
 

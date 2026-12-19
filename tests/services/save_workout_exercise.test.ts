@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getWorkoutExerciseNames, saveWorkoutExercise } from '$lib/server/services/workouts';
+import {
+	getPastWorkoutSetsForExercise,
+	getWorkoutExerciseNames,
+	saveWorkoutExercise
+} from '$lib/server/services/workouts';
 import type { WorkoutSetUpdate } from '$lib/server/services/workouts';
 import {
 	getDb,
@@ -192,6 +196,44 @@ describe('saveWorkoutExercise', () => {
 		expect(await workoutStatus(1)).toBe('planned');
 	});
 
+	it('completes the workout when a set was missed but the last one is done', async () => {
+		const db = getDb();
+		await seedUser({ id: 1 });
+		await seedExercise({ id: 5, userId: 1 });
+		await seedWorkout({ id: 1, userId: 1, status: 'planned' });
+		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
+		await seedPlannedSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
+		await seedPlannedSet({ id: 102, workoutExerciseId: 10, setNumber: 3 });
+
+		const result = await saveWorkoutExercise(db, 1, 10, [
+			setUpdate(100, 8, 80),
+			setUpdate(101, null, null),
+			setUpdate(102, 8, 80)
+		]);
+
+		expect(result.status).toBe('completed');
+	});
+
+	it('stays planned when the last exercise is done before the others', async () => {
+		const db = getDb();
+		await seedUser({ id: 1 });
+		await seedExercise({ id: 5, userId: 1 });
+		await seedExercise({ id: 6, userId: 1 });
+		await seedWorkout({ id: 1, userId: 1, status: 'planned' });
+		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
+		await seedWorkoutExercise({ id: 11, workoutId: 1, exerciseId: 6, sortOrder: 2 });
+		await seedPlannedSet({ id: 100, workoutExerciseId: 10, setNumber: 1 });
+		await seedPlannedSet({ id: 101, workoutExerciseId: 10, setNumber: 2 });
+		await seedPlannedSet({ id: 200, workoutExerciseId: 11, setNumber: 1 });
+
+		const last = await saveWorkoutExercise(db, 1, 11, [setUpdate(200, 8, 80)]);
+		expect(last.status).toBe('planned');
+
+		const first = await saveWorkoutExercise(db, 1, 10, [setUpdate(100, 8, 80)]);
+		expect(first.status).toBe('completed');
+	});
+
 	it('stores the first values typed into an unplanned set as its plan', async () => {
 		const db = getDb();
 		await seedUser({ id: 1 });
@@ -340,5 +382,23 @@ describe('getWorkoutExerciseNames', () => {
 		const db = getDb();
 		await seedUser({ id: 1 });
 		expect((await getWorkoutExerciseNames(db, [], 1)).size).toBe(0);
+	});
+});
+
+describe('getPastWorkoutSetsForExercise', () => {
+	it('lists the latest workout first, by date rather than id', async () => {
+		const db = getDb();
+		await seedUser({ id: 1 });
+		await seedExercise({ id: 5, userId: 1 });
+		await seedWorkout({ id: 1, userId: 1, plannedOn: '2026-01-10' });
+		await seedWorkout({ id: 2, userId: 1, plannedOn: '2026-01-20' });
+		await seedWorkout({ id: 3, userId: 1, plannedOn: '2026-01-05' });
+		await seedWorkoutExercise({ id: 10, workoutId: 1, exerciseId: 5, sortOrder: 1 });
+		await seedWorkoutExercise({ id: 11, workoutId: 2, exerciseId: 5, sortOrder: 1 });
+		await seedWorkoutExercise({ id: 12, workoutId: 3, exerciseId: 5, sortOrder: 1 });
+
+		const history = await getPastWorkoutSetsForExercise(db, 5, 1);
+
+		expect(history.map((entry) => entry.workout?.id)).toEqual([2, 1, 3]);
 	});
 });

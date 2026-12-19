@@ -492,7 +492,8 @@ export interface NewSetPlan {
 
 /**
  * Saves every posted set of one workout exercise, plus its rest and notes, as a single atomic
- * `db.batch`, then completes the workout when every active set has both actual reps and weight.
+ * `db.batch`, then completes the workout when its last set has both actual reps and weight and every
+ * exercise with sets has at least one such set.
  *
  * A set with neither a plan nor an actual value for reps (or weight) has not been planned yet, so
  * the posted value becomes its plan and the actual stays empty. Every later value is the actual.
@@ -578,37 +579,30 @@ export async function saveWorkoutExercise(
 		);
 	}
 
-	// Mirrors the old autoCompleteWorkout loop: at least one active set, and no active set missing
-	// either actual value. Soft-deleted exercises and sets are excluded, as before.
+	// A missed set does not hold the workout back, but a skipped exercise does, so logging the last
+	// exercise first does not complete it. Soft-deleted exercises and sets are excluded.
 	statements.push(
 		bind(
 			db,
-			`WITH target(workout_id) AS (
-				SELECT we.workout_id
-				FROM workout_exercises we
-				INNER JOIN workouts w ON w.id = we.workout_id
-				WHERE we.id = ? AND w.user_id = ?
+			`WITH active AS (
+				SELECT we.workout_id, we.id AS workout_exercise_id,
+					ws.actual_reps IS NOT NULL AND ws.actual_weight IS NOT NULL AS done,
+					ROW_NUMBER() OVER (
+						ORDER BY we.sort_order DESC, we.id DESC, ws.set_number DESC, ws.id DESC
+					) AS from_end
+				FROM workout_sets ws
+				INNER JOIN workout_exercises we ON we.id = ws.workout_exercise_id
+				WHERE we.workout_id = (SELECT workout_id FROM workout_exercises WHERE id = ?)
+					AND we.is_deleted = 0 AND ws.is_deleted = 0
 			)
 			UPDATE workouts
 			SET status = 'completed'
-			WHERE id = (SELECT workout_id FROM target)
+			WHERE id = (SELECT workout_id FROM active WHERE from_end = 1 AND done)
 				AND user_id = ? AND status != 'completed'
-				AND EXISTS (
-					SELECT 1
-					FROM workout_sets ws
-					INNER JOIN workout_exercises we ON we.id = ws.workout_exercise_id
-					WHERE we.workout_id = (SELECT workout_id FROM target)
-						AND we.is_deleted = 0 AND ws.is_deleted = 0
-				)
 				AND NOT EXISTS (
-					SELECT 1
-					FROM workout_sets ws
-					INNER JOIN workout_exercises we ON we.id = ws.workout_exercise_id
-					WHERE we.workout_id = (SELECT workout_id FROM target)
-						AND we.is_deleted = 0 AND ws.is_deleted = 0
-						AND (ws.actual_reps IS NULL OR ws.actual_weight IS NULL)
+					SELECT 1 FROM active GROUP BY workout_exercise_id HAVING MAX(done) = 0
 				)`,
-			[workoutExerciseId, userId, userId]
+			[workoutExerciseId, userId]
 		)
 	);
 
@@ -775,11 +769,12 @@ export async function createEmptyWorkoutSet(
 	return workoutSetFromRow(row);
 }
 
+/** Every logged or planned session of one exercise, latest workout first. */
 export async function getPastWorkoutSetsForExercise(
 	db: Db,
 	exerciseId: number,
 	userId: number
-): Promise<Record<number, { workout: Workout | null; workoutExercise: WorkoutExercise; sets: WorkoutSet[] }>> {
+): Promise<{ workout: Workout | null; workoutExercise: WorkoutExercise; sets: WorkoutSet[] }[]> {
 	const rows = await allRows<Row>(
 		bind(
 			db,
@@ -787,24 +782,23 @@ export async function getPastWorkoutSetsForExercise(
 			FROM workout_exercises we
 			INNER JOIN workouts w ON w.id = we.workout_id
 			WHERE we.exercise_id = ? AND we.is_deleted = 0 AND w.user_id = ?
-			ORDER BY we.workout_id DESC`,
+			ORDER BY COALESCE(NULLIF(TRIM(w.performed_on), ''), NULLIF(TRIM(w.planned_on), ''), w.created_at) DESC,
+				we.workout_id DESC, we.sort_order ASC`,
 			[exerciseId, userId]
 		)
 	);
 
-	const grouped: Record<
-		number,
-		{ workout: Workout | null; workoutExercise: WorkoutExercise; sets: WorkoutSet[] }
-	> = {};
+	const history: { workout: Workout | null; workoutExercise: WorkoutExercise; sets: WorkoutSet[] }[] =
+		[];
 
 	for (const wexRow of rows) {
 		const workoutExercise = workoutExerciseFromRow(wexRow);
 		const sets = await getWorkoutSetsForWorkoutExercise(db, workoutExercise.id, userId);
 		const workout = await getWorkout(db, workoutExercise.workoutId, userId);
-		grouped[workoutExercise.id] = { workout, workoutExercise, sets };
+		history.push({ workout, workoutExercise, sets });
 	}
 
-	return grouped;
+	return history;
 }
 
 export async function updateWorkoutTitle(

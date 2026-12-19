@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { applyAction, enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import HoldToDelete from '$lib/components/HoldToDelete.svelte';
 	import SaveState from '$lib/components/SaveState.svelte';
@@ -42,23 +42,26 @@
 	const savedPlans = $state<Record<number, { reps?: number; weight?: number }>>({});
 
 	/** Show each new plan as its input's placeholder and clear the value that became the plan. */
-	function showNewPlans(plans: { id: number; reps: number | null; weight: number | null }[]) {
+	function showNewPlans(
+		form: HTMLFormElement,
+		plans: { id: number; reps: number | null; weight: number | null }[]
+	) {
 		for (const { id, reps, weight } of plans) {
 			savedPlans[id] ??= {};
 			if (reps !== null) {
 				savedPlans[id].reps = reps;
-				clearPlannedInput(`sets[${id}][actual_reps]`, reps);
+				clearPlannedInput(form, `sets[${id}][actual_reps]`, reps);
 			}
 			if (weight !== null) {
 				savedPlans[id].weight = weight;
-				clearPlannedInput(`sets[${id}][actual_weight]`, weight);
+				clearPlannedInput(form, `sets[${id}][actual_weight]`, weight);
 			}
 		}
 	}
 
 	/** Clear an input whose value became the plan; keep anything typed since the save was sent. */
-	function clearPlannedInput(name: string, plan: number) {
-		const input = document.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+	function clearPlannedInput(form: HTMLFormElement, name: string, plan: number) {
+		const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
 		if (input && input.value !== '' && Number(input.value) === plan) input.value = '';
 	}
 
@@ -67,6 +70,32 @@
 		const element = event.currentTarget as HTMLFormElement | null;
 		element?.requestSubmit();
 	}
+
+	/** The form holding typed values that no save has picked up yet. */
+	let unsavedForm: HTMLFormElement | null = null;
+	let typingTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/** `change` only fires on leaving a field, so the last value typed also saves after a pause. */
+	function saveAfterTyping(event: Event) {
+		unsavedForm = event.currentTarget as HTMLFormElement;
+		clearTimeout(typingTimer);
+		// A first value becomes the set's plan, so a half-typed one must wait until the field is left.
+		if ((event.target as HTMLElement).dataset.unplanned !== undefined) return;
+		typingTimer = setTimeout(() => {
+			// An unfinished number such as "12." would pop up a validation message mid-typing.
+			if (unsavedForm?.checkValidity()) saveTyped();
+		}, 1000);
+	}
+
+	function saveTyped() {
+		clearTimeout(typingTimer);
+		const form = unsavedForm;
+		unsavedForm = null;
+		form?.requestSubmit();
+	}
+
+	// Going back or locking the phone does not reliably fire `change` either.
+	beforeNavigate(saveTyped);
 
 	// -------------------------------------------------------------------------
 	// Per-form save state.
@@ -83,8 +112,8 @@
 	const queued = new Map<string, { form: HTMLFormElement; submitter: HTMLElement | null }>();
 	const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-	/** Status returned by the last save, so set saves do not need a full page reload. */
-	let workoutStatus = $state<string | null>(null);
+	/** Overwritten by the status a save returns, so set saves do not need a full page reload. */
+	let workoutStatus = $derived<string>(workout.status ?? 'planned');
 
 	function setSaveState(name: string, state: SaveStateValue) {
 		const timer = idleTimers.get(name);
@@ -127,17 +156,25 @@
 
 				if (result.type === 'success') {
 					// The server returns the (possibly auto-completed) status and the new last set time so
-					// the page can reflect them without re-running the whole load; any other success falls
-					// back to the loaded data.
+					// the page can reflect them without re-running the whole load.
 					const saved = result.data as
 						| { status?: unknown; lastSetAt?: unknown; newPlans?: unknown }
 						| undefined;
-					workoutStatus = typeof saved?.status === 'string' ? saved.status : null;
+					if (typeof saved?.status === 'string') workoutStatus = saved.status;
 					if (typeof saved?.lastSetAt === 'string') lastSetAt[name] = saved.lastSetAt;
 					// Before the queued save below reads the form, so it does not post the plan as done.
-					if (Array.isArray(saved?.newPlans)) showNewPlans(saved.newPlans);
+					if (Array.isArray(saved?.newPlans)) showNewPlans(formElement, saved.newPlans);
 					const next = queued.get(name);
 					queued.delete(name);
+					if (next && !next.form.isConnected) {
+						// The user left the page, and browsers ignore submits from a removed form.
+						await fetch(next.form.action, {
+							method: 'POST',
+							headers: { accept: 'application/json' },
+							body: new FormData(next.form)
+						});
+						return;
+					}
 					if (next) {
 						try {
 							// Captures the newest values before a data reload can re-render them over.
@@ -157,8 +194,14 @@
 				}
 
 				queued.delete(name);
-				if (result.type !== 'redirect') setSaveState(name, 'error');
-				await applyAction(result);
+				if (result.type === 'redirect') {
+					await applyAction(result);
+					return;
+				}
+				// Not applied: an `error` result would replace the page, and the typed values, with the
+				// error page. Leaving a field or the page tries again.
+				setSaveState(name, 'error');
+				unsavedForm ??= formElement;
 			};
 		};
 	}
@@ -173,6 +216,12 @@
 <svelte:head>
 	<title>{workout.title ?? 'Workout'} · Gym Tracker</title>
 </svelte:head>
+
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.visibilityState === 'hidden') saveTyped();
+	}}
+/>
 
 <main class="page">
 	<div class="crumbs">
@@ -217,7 +266,7 @@
 			<form method="POST" action="?/update_status" use:enhance={enhanceForm('status', { invalidateAll: false })} onchange={autoSave} class="field">
 				<label for="status">Status</label>
 				<div class="row tight">
-					<select id="status" name="status" class="grow" value={workoutStatus ?? workout.status ?? 'planned'}>
+					<select id="status" name="status" class="grow" value={workoutStatus}>
 						<option value="planned">Planned</option>
 						<option value="completed">Completed</option>
 						<option value="skipped">Skipped</option>
@@ -364,12 +413,14 @@
 				lastSetAt[`exercise-${wex.id}`]
 			])}
 			<!-- Tab only walks each set's reps, weight and notes; every other control in the card has
-			     tabindex="-1" and is click / tap only. -->
+			     tabindex="-1" and is click / tap only.
+			     The action has its full path because going back changes the URL before the last save. -->
 			<form
 				method="POST"
-				action="?/update_workout_sets"
+				action={`/workouts/${workout.id}?/update_workout_sets`}
 				use:enhance={enhanceForm(`exercise-${wex.id}`, { invalidateAll: false })}
-				onchange={autoSave}
+				oninput={saveAfterTyping}
+				onchange={saveTyped}
 				class="card exercise"
 			>
 				<input type="hidden" name="workout_exercise_id" value={wex.id} />

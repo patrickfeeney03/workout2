@@ -89,7 +89,7 @@ describe('WorkoutService isolation', () => {
 		expect(weekWorkouts[0].id).toBe(10);
 
 		const past = await getPastWorkoutSetsForExercise(db, 2, userId);
-		expect(past).toEqual({});
+		expect(past).toEqual([]);
 	});
 
 	it('mutations do not affect another user workout', async () => {
