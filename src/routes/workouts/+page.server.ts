@@ -7,7 +7,13 @@ import * as routines from '$lib/server/services/routines';
 import { getWorkouts, handleWorkout } from '$lib/server/services/workouts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+/** Today's date where the user is (Cloudflare derives the time zone from the request), else UTC. */
+function localToday(timeZone: string | undefined): string {
+	// Swedish dates are written YYYY-MM-DD.
+	return new Date().toLocaleDateString('sv-SE', { timeZone: timeZone ?? 'UTC' });
+}
+
+export const load: PageServerLoad = async ({ locals, url, platform }) => {
 	const user = requireUser(locals, url);
 
 	const [workouts, weeks, trainingBlocks, allRoutines] = await Promise.all([
@@ -50,7 +56,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		routines: allRoutines.filter((routine) => routine.name !== 'No Routine'),
 		trainingBlocks: trainingBlocks.filter((block) => block.name !== 'No Block'),
 		weeksByBlock,
-		today: new Date().toISOString().slice(0, 10)
+		today: localToday(platform?.cf?.timezone)
 	};
 };
 
