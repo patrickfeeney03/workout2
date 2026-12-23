@@ -126,6 +126,27 @@ After changing bindings in `wrangler.jsonc` run `npm run types` (not bare
 Cloudflare dashboard (or `routes` in `wrangler.jsonc`), update the Google redirect
 URI, then redirect the PHP `/gym/*` pages to the new host.
 
+## AI connector (MCP)
+
+`https://<worker-host>/mcp` is an MCP server, so Claude (or another MCP client) can read the signed-in
+user's blocks, routines, exercises and history, and edit them if allowed. In Claude: Settings → Connectors → add a custom
+connector with that URL, log in, choose Allow. Connected apps are listed, and can be disconnected, on
+`/export`.
+
+- The app is its own OAuth server (`@cloudflare/workers-oauth-provider`); grants live in the
+  `OAUTH_KV` namespace, which wrangler creates on the first deploy. Changing the app's hostname means
+  reconnecting.
+- Editing is its own scope (`workouts:write`), a checkbox on the consent page. Without it the edit tools
+  are not offered. No tool deletes a workout, routine, block or catalog exercise, and swaps never touch
+  completed or logged workouts.
+- Clients identify themselves with a metadata document (CIMD); there is no open registration endpoint.
+- SvelteKit's own CSRF check is off in `vite.config.ts` because it would reject the token endpoint;
+  `src/lib/server/csrf.ts` replaces it.
+- The OAuth library only loads inside workerd. `npm run dev` answers `501` on these routes; use
+  `npm run build && npx wrangler dev` instead.
+- Tools are in `src/lib/server/mcp/tools.ts`, their queries in `src/lib/server/services/assistant.ts`
+  and their edits in `assistantEdits.ts`.
+
 ## Database
 
 - The deployed database is `gym-tracker-weur` (WEUR primary, read replication `auto`). The

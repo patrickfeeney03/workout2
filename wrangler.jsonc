@@ -3,7 +3,8 @@
 	"name": "gym-tracker",
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"compatibility_date": "2026-08-22",
-	"compatibility_flags": ["nodejs_als"],
+	// global_fetch_strictly_public: required to fetch OAuth client metadata documents safely (SSRF).
+	"compatibility_flags": ["nodejs_als", "global_fetch_strictly_public"],
 	// The D1 primary lives in WEUR (LHR). Measured from Lima: a D1 round trip costs ~230ms when the
 	// Worker runs at the receiving edge (GIG) but ~15ms when it runs next to the primary, and each
 	// request still makes at least one D1 round trip. Targeted placement removes that hop for reads
@@ -44,6 +45,13 @@
 		{
 			"binding": "MEDIA",
 			"bucket_name": "gym-media"
+		}
+	],
+	// Grants and tokens for AI connectors (src/lib/server/mcp). No id: wrangler creates the namespace
+	// on the first deploy.
+	"kv_namespaces": [
+		{
+			"binding": "OAUTH_KV"
 		}
 	],
 	// Only names listed here are promoted from `.env`/`.dev.vars` into the Worker's
