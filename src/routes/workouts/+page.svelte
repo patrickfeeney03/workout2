@@ -46,9 +46,9 @@
 		return groups.reduce((total, group) => total + group.items.length, 0);
 	}
 
-	// Closed on every visit, but left as they were when coming back from a workout.
+	// Only upcoming weeks start closed. Both are left as they were when coming back from a workout.
 	let upcomingOpen = $state(false);
-	let earlierOpen = $state(false);
+	let earlierOpen = $state(true);
 	export const snapshot: Snapshot<{ upcoming: boolean; earlier: boolean }> = {
 		capture: () => ({ upcoming: upcomingOpen, earlier: earlierOpen }),
 		restore: (open) => {
