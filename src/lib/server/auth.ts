@@ -5,7 +5,8 @@ import { bind, first, insertId, type Db } from './db';
 
 export const STUB_ADMIN_EMAIL = 'admin@example.com';
 
-const PBKDF2_ITERATIONS = 600_000;
+// Deployed Workers reject PBKDF2 above 100,000 iterations; local workerd does not, so tests miss it.
+const PBKDF2_ITERATIONS = 100_000;
 const PBKDF2_SALT_BYTES = 16;
 const PBKDF2_KEY_BYTES = 32;
 const PBKDF2_PREFIX = 'pbkdf2$sha256$';

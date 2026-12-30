@@ -1,0 +1,13 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Only used by `npm run db:migrate:preview`: Wrangler cannot migrate a database that is declared
+	// under `previews`. Must be the same database as `previews.d1_databases` in wrangler.jsonc.
+	"d1_databases": [
+		{
+			"binding": "PREVIEW_DB",
+			"database_name": "gym-tracker-preview",
+			"database_id": "7abae39e-3b8f-4636-8cc0-7188baf1c309",
+			"migrations_dir": "migrations"
+		}
+	]
+}

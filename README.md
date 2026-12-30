@@ -85,7 +85,8 @@ missing there is silently dropped and `platform.env` will be empty for it
 | `npm run db:migrate:local` | Apply D1 migrations to the local database |
 | `npm run db:migrate:remote` | Apply D1 migrations to the remote database |
 | `npm run db:list:local` / `db:list:remote` | Show applied/pending migrations |
-| `npm run deploy` | Build, then deploy the Worker + static assets |
+| `npm run deploy` | Check, build, migrate the production database, then deploy |
+| `npm run deploy:preview` | Same for the current branch's preview, using the preview database |
 | `npm run deploy:dry` | Build, then validate/package without uploading |
 | `npm run secrets` | List the Worker's secrets |
 | `npm run tail` | Stream production logs |
@@ -94,6 +95,18 @@ After changing bindings in `wrangler.jsonc` run `npm run types` (not bare
 `wrangler types`) so the generated types stay clean.
 
 ## Deploy
+
+Cloudflare Workers Builds deploys on push (Worker → Settings → Build in the dashboard):
+
+- `master` runs `npm run deploy` and goes live.
+- Any other branch runs `npm run deploy:preview` and gets its own URL, posted on the pull request.
+
+Previews share one database, media bucket and KV namespace, all separate from production (`previews` in
+`wrangler.jsonc`). Google sign-in is off there; use the password login. Preview URLs are public, so keep
+real data out of them. Production is migrated before the new code goes live, so migrations must be
+additive: remove a column only after the code using it is gone.
+
+Both commands also work by hand:
 
 ```sh
 npm run deploy
