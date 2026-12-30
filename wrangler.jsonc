@@ -54,6 +54,31 @@
 			"binding": "OAUTH_KV"
 		}
 	],
+	// Branch previews (`wrangler preview`). They inherit no production bindings, so anything listed
+	// here must point at a preview resource, never a production one. All branches share these.
+	"preview_urls": true,
+	"previews": {
+		"d1_databases": [
+			{
+				// Keep in step with wrangler.preview-migrations.jsonc.
+				"binding": "DB",
+				"database_name": "gym-tracker-preview",
+				"database_id": "7abae39e-3b8f-4636-8cc0-7188baf1c309"
+			}
+		],
+		"r2_buckets": [
+			{
+				"binding": "MEDIA",
+				"bucket_name": "gym-media-preview"
+			}
+		],
+		"kv_namespaces": [
+			{
+				"binding": "OAUTH_KV",
+				"id": "a726ef9c72124d8ba7eb0dc2aae88ad8"
+			}
+		]
+	},
 	// Only names listed here are promoted from `.env`/`.dev.vars` into the Worker's
 	// `env` in local dev; anything else in those files is ignored.
 	"secrets": {
