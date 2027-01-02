@@ -472,3 +472,9 @@ export async function getMappedWorkoutExercises(
 	}
 	return mapped;
 }
+
+/** Today's date where the user is (Cloudflare derives the time zone from the request), else UTC. */
+export function localToday(timeZone: string | undefined): string {
+	// Swedish dates are written YYYY-MM-DD.
+	return new Date().toLocaleDateString('sv-SE', { timeZone: timeZone ?? 'UTC' });
+}

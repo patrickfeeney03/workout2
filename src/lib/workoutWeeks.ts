@@ -75,3 +75,12 @@ export function splitWorkoutWeeks<T>(
 		currentIs
 	};
 }
+
+/** Whether a workout is still to come: dated after `today` (YYYY-MM-DD) and not completed early. */
+export function isUpcomingWorkout(
+	workout: { status: string | null; performedOn: string | null; plannedOn: string | null },
+	today: string
+): boolean {
+	const date = (workout.performedOn?.trim() || workout.plannedOn?.trim() || '').slice(0, 10);
+	return workout.status !== 'completed' && date > today;
+}

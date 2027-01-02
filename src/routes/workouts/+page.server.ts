@@ -1,17 +1,11 @@
 import { redirect } from '@sveltejs/kit';
 import { requireUser } from '$lib/server/guards';
 import { int, str } from '$lib/server/forms';
-import { formatDate } from '$lib/server/services/common';
+import { formatDate, localToday } from '$lib/server/services/common';
 import * as blocks from '$lib/server/services/blocks';
 import * as routines from '$lib/server/services/routines';
 import { getWorkouts, handleWorkout } from '$lib/server/services/workouts';
 import type { Actions, PageServerLoad } from './$types';
-
-/** Today's date where the user is (Cloudflare derives the time zone from the request), else UTC. */
-function localToday(timeZone: string | undefined): string {
-	// Swedish dates are written YYYY-MM-DD.
-	return new Date().toLocaleDateString('sv-SE', { timeZone: timeZone ?? 'UTC' });
-}
 
 export const load: PageServerLoad = async ({ locals, url, platform }) => {
 	const user = requireUser(locals, url);

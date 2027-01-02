@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitWorkoutWeeks } from '$lib/workoutWeeks';
+import { isUpcomingWorkout, splitWorkoutWeeks } from '$lib/workoutWeeks';
 
 type Item = [date: string, weekId: number | null];
 // 2026-12-23 is a Wednesday: its week runs from the 21st to the 27th.
@@ -65,5 +65,22 @@ describe('splitWorkoutWeeks', () => {
 			upcoming: [['12-28']],
 			current: [['12-29'], ['12-23']]
 		});
+	});
+});
+
+describe('isUpcomingWorkout', () => {
+	const upcoming = (plannedOn: string | null, status = 'planned', performedOn: string | null = null) =>
+		isUpcomingWorkout({ plannedOn, status, performedOn }, '2026-12-23');
+
+	it('is true only after today, even later in the same week', () => {
+		expect(upcoming('2026-12-24')).toBe(true);
+		expect(upcoming('2026-12-23')).toBe(false);
+		expect(upcoming('2026-12-22')).toBe(false);
+		expect(upcoming(null)).toBe(false);
+	});
+
+	it('keeps workouts done ahead of their planned date in the past', () => {
+		expect(upcoming('2026-12-25', 'completed')).toBe(false);
+		expect(upcoming('2026-12-25', 'planned', '2026-12-22')).toBe(false);
 	});
 });

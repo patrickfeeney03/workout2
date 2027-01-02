@@ -3,10 +3,11 @@ import { requireUser } from '$lib/server/guards';
 import { optStr } from '$lib/server/forms';
 import { deleteStored, storeUpload } from '$lib/server/media';
 import * as catalog from '$lib/server/services/catalog';
+import { localToday } from '$lib/server/services/common';
 import { getPastWorkoutSetsForExercise } from '$lib/server/services/workouts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url, params }) => {
+export const load: PageServerLoad = async ({ locals, url, params, platform }) => {
 	const user = requireUser(locals, url);
 	const exerciseId = Number(params.id);
 	if (!Number.isFinite(exerciseId) || exerciseId <= 0) {
@@ -33,7 +34,8 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 		pattern,
 		movementPatterns,
 		images,
-		history
+		history,
+		today: localToday(platform?.cf?.timezone)
 	};
 };
 
