@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -75,6 +76,25 @@
 		</div>
 		<textarea bind:this={preview} class="preview" readonly rows="18" aria-label="Export preview">{log.markdown}</textarea>
 	</section>
+
+	<section class="card stack-sm connect">
+		<h2>Connect your AI</h2>
+		<p class="muted small">
+			Let your AI use your training data directly, without exporting. It can edit workouts too, if you allow it. In Claude, open Settings →
+			Connectors, add a custom connector with this address, then log in and choose Allow.
+		</p>
+		<input type="text" readonly value={data.connectorUrl} aria-label="Connector address" />
+		{#each data.connections as connection (connection.id)}
+			<form class="row-between" method="POST" action="?/disconnect" use:enhance>
+				<input type="hidden" name="id" value={connection.id} />
+				<span class="small">
+					{connection.name} <span class="faint">· {connection.canEdit ? 'can edit' : 'read only'} · connected {connection.connectedOn}</span
+					>
+				</span>
+				<button class="btn btn-sm" type="submit">Disconnect</button>
+			</form>
+		{/each}
+	</section>
 </main>
 
 <style>
@@ -88,6 +108,15 @@
 
 	.range-nav a {
 		flex: 0 0 auto;
+	}
+
+	.connect {
+		margin-top: 0.75rem;
+	}
+
+	.connect h2,
+	.connect p {
+		margin: 0;
 	}
 
 	.preview {

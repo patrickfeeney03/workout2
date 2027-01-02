@@ -1,13 +1,13 @@
 import { redirect } from '@sveltejs/kit';
 import { requireUser } from '$lib/server/guards';
 import { int, str } from '$lib/server/forms';
-import { formatDate } from '$lib/server/services/common';
+import { formatDate, localToday } from '$lib/server/services/common';
 import * as blocks from '$lib/server/services/blocks';
 import * as routines from '$lib/server/services/routines';
 import { getWorkouts, handleWorkout } from '$lib/server/services/workouts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, platform }) => {
 	const user = requireUser(locals, url);
 
 	const [workouts, weeks, trainingBlocks, allRoutines] = await Promise.all([
@@ -50,7 +50,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		routines: allRoutines.filter((routine) => routine.name !== 'No Routine'),
 		trainingBlocks: trainingBlocks.filter((block) => block.name !== 'No Block'),
 		weeksByBlock,
-		today: new Date().toISOString().slice(0, 10)
+		today: localToday(platform?.cf?.timezone)
 	};
 };
 

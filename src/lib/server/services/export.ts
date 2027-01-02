@@ -23,7 +23,7 @@ export interface TrainingLogExport {
 }
 
 /** Same date the dashboard stats use for a workout. */
-const WORKOUT_DATE = `DATE(COALESCE(NULLIF(TRIM(w.performed_on), ''), NULLIF(TRIM(w.planned_on), ''), w.created_at))`;
+export const WORKOUT_DATE = `DATE(COALESCE(NULLIF(TRIM(w.performed_on), ''), NULLIF(TRIM(w.planned_on), ''), w.created_at))`;
 
 const WORKOUT_FILTER = `w.user_id = ? AND w.is_deleted = 0 AND w.status != 'skipped'
 	AND ${WORKOUT_DATE} BETWEEN ? AND ?`;
@@ -143,7 +143,7 @@ function workoutMeta(row: Row): string {
 	return parts.join(' · ');
 }
 
-function setLine(row: Row): string {
+export function setLine(row: Row): string {
 	const setType = optStr(row.set_type);
 	const prefix = setType && setType !== 'working' ? `${setType === 'warmup' ? 'warm-up' : setType}: ` : '';
 
@@ -178,12 +178,12 @@ function fmt(value: number): string {
 }
 
 /** Collapses newlines so a multi-line note stays on its set's line. */
-function oneLine(value: unknown): string | null {
+export function oneLine(value: unknown): string | null {
 	const text = optStr(value)?.replace(/\s+/g, ' ').trim();
 	return text ? text : null;
 }
 
-function groupBy(rows: Row[], key: (row: Row) => number): Map<number, Row[]> {
+export function groupBy(rows: Row[], key: (row: Row) => number): Map<number, Row[]> {
 	const groups = new Map<number, Row[]>();
 	for (const row of rows) {
 		const id = key(row);

@@ -1,11 +1,24 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import type { ActionData, PageData } from './$types';
+	import { isUpcomingWorkout } from '$lib/workoutWeeks';
+	import type { ActionData, PageData, Snapshot } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	const exercise = $derived(data.exercise);
 	const history = $derived(data.history);
+
+	type Entry = PageData['history'][number];
+	const isUpcoming = ({ workout }: Entry) => workout !== null && isUpcomingWorkout(workout, data.today);
+	const upcoming = $derived(history.filter(isUpcoming));
+	const past = $derived(history.filter((entry) => !isUpcoming(entry)));
+
+	// Starts closed so planned weights are not mistaken for past ones. Kept when coming back from a workout.
+	let upcomingOpen = $state(false);
+	export const snapshot: Snapshot<boolean> = {
+		capture: () => upcomingOpen,
+		restore: (open) => (upcomingOpen = open)
+	};
 
 	function submitOnChange(event: Event) {
 		const target = event.currentTarget as HTMLElement;
@@ -16,6 +29,51 @@
 <svelte:head>
 	<title>{exercise.name} · Gym Tracker</title>
 </svelte:head>
+
+{#snippet sessionList(entries: Entry[])}
+	<div class="stack-sm">
+		{#each entries as entry (entry.workoutExercise.id)}
+			<div class="inset">
+				<div class="row-between">
+					<strong>
+						{#if entry.workout}
+							<a href={`/workouts/${entry.workout.id}`}>{entry.workout.title ?? 'Workout'}</a>
+						{:else}
+							Workout
+						{/if}
+					</strong>
+					<span class="faint small num">
+						{entry.workout?.performedOn ?? entry.workout?.plannedOn ?? ''}
+					</span>
+				</div>
+				<div class="table-wrap">
+					<table class="num">
+						<thead>
+							<tr>
+								<th>Set</th>
+								<th>Reps</th>
+								<th>Weight</th>
+								<th>Type</th>
+								<th>Notes</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each entry.sets as set (set.id)}
+								<tr>
+									<td>{set.setNumber}</td>
+									<td>{set.actualReps ?? set.targetReps ?? '—'}</td>
+									<td>{set.actualWeight ?? set.targetWeight ?? '—'}</td>
+									<td class="faint small">{set.setType}</td>
+									<td class="faint small">{set.notes ?? ''}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		{/each}
+	</div>
+{/snippet}
 
 <main class="page">
 	<div class="breadcrumbs">
@@ -125,48 +183,17 @@
 		{#if history.length === 0}
 			<p class="muted small">No sets logged for this exercise yet.</p>
 		{:else}
-			<div class="stack-sm">
-				{#each history as entry (entry.workoutExercise.id)}
-					<div class="inset">
-						<div class="row-between">
-							<strong>
-								{#if entry.workout}
-									<a href={`/workouts/${entry.workout.id}`}>{entry.workout.title ?? 'Workout'}</a>
-								{:else}
-									Workout
-								{/if}
-							</strong>
-							<span class="faint small num">
-								{entry.workout?.performedOn ?? entry.workout?.plannedOn ?? ''}
-							</span>
-						</div>
-						<div class="table-wrap">
-							<table class="num">
-								<thead>
-									<tr>
-										<th>Set</th>
-										<th>Reps</th>
-										<th>Weight</th>
-										<th>Type</th>
-										<th>Notes</th>
-									</tr>
-								</thead>
-								<tbody>
-									{#each entry.sets as set (set.id)}
-										<tr>
-											<td>{set.setNumber}</td>
-											<td>{set.actualReps ?? set.targetReps ?? '—'}</td>
-											<td>{set.actualWeight ?? set.targetWeight ?? '—'}</td>
-											<td class="faint small">{set.setType}</td>
-											<td class="faint small">{set.notes ?? ''}</td>
-										</tr>
-									{/each}
-								</tbody>
-							</table>
-						</div>
-					</div>
-				{/each}
-			</div>
+			{#if upcoming.length > 0}
+				<details class="upcoming" bind:open={upcomingOpen}>
+					<summary>Upcoming <span class="chip">{upcoming.length}</span></summary>
+					{@render sessionList(upcoming)}
+				</details>
+			{/if}
+			{#if past.length > 0}
+				{@render sessionList(past)}
+			{:else}
+				<p class="muted small">No past workouts with this exercise yet.</p>
+			{/if}
 		{/if}
 	</section>
 
@@ -199,6 +226,21 @@
 		letter-spacing: 0.04em;
 		color: var(--text-faint);
 		margin-bottom: 0.6rem;
+	}
+
+	.upcoming {
+		margin-bottom: 0.75rem;
+	}
+
+	.upcoming summary {
+		padding: 0.5rem 0;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.upcoming[open] {
+		padding-bottom: 0.75rem;
+		border-bottom: 1px solid var(--border-strong);
 	}
 
 	.image-grid {
