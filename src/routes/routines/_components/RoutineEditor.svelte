@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
-	import LocalTime from './LocalTime.svelte';
+	import LocalTime from '$lib/components/LocalTime.svelte';
 	import type { RoutinePageData } from '../_server/routineData';
 
 	let {

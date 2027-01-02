@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Renders a SQLite UTC timestamp as the visitor's local time (client-only, as `gym.js` did). */
-	let { timestamp }: { timestamp: string } = $props();
+	let { timestamp, seconds = false }: { timestamp: string; seconds?: boolean } = $props();
 
 	let label = $state('');
 
@@ -13,7 +13,9 @@
 		const date = new Date(iso);
 		label = Number.isNaN(date.getTime())
 			? ''
-			: date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+			: seconds
+				? date.toLocaleTimeString('sv-SE') // HH:MM:SS, 24-hour
+				: date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 	});
 </script>
 

@@ -3,6 +3,7 @@
 	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import HoldToDelete from '$lib/components/HoldToDelete.svelte';
+	import LocalTime from '$lib/components/LocalTime.svelte';
 	import SaveState from '$lib/components/SaveState.svelte';
 	import WeekPicker from '$lib/components/WeekPicker.svelte';
 	import type { SaveState as SaveStateValue } from '$lib/types';
@@ -17,6 +18,7 @@
 	const lastSetAt = $state<Record<string, string>>({});
 	const overallUpdated = $derived(
 		latestStamp([...allSets.map((set) => set.modifiedAt), ...Object.values(lastSetAt)])
+			?.slice(0, 16)
 	);
 
 	const durationSeconds = $derived(workout.durationSeconds);
@@ -28,13 +30,13 @@
 	);
 	const durationSecs = $derived(durationSeconds === null ? '' : String(durationSeconds % 60));
 
-	/** Last `modified_at` among the given SQLite timestamps, shown as compact UTC. */
+	/** Last `modified_at` among the given SQLite timestamps, as `YYYY-MM-DD HH:MM:SS` (UTC). */
 	function latestStamp(values: (string | null | undefined)[]): string | null {
 		let latest: string | null = null;
 		for (const value of values) {
 			if (value && (latest === null || value > latest)) latest = value;
 		}
-		return latest ? `${latest.replace('T', ' ').slice(0, 16)} UTC` : null;
+		return latest ? latest.replace('T', ' ').slice(0, 19) : null;
 	}
 
 	/** Plans that saves stored since the page data loaded, keyed by set id. The server stores the
@@ -384,7 +386,7 @@
 					<a class="small" href={`/routines/${workout.routineId}`}>Template routine</a>
 				{/if}
 				{#if overallUpdated}
-					<span class="faint small">Last updated: {overallUpdated}</span>
+					<span class="faint small">Last updated: {overallUpdated} UTC</span>
 				{/if}
 			</div>
 		</div>
@@ -463,7 +465,7 @@
 							<div class="muted small italic">{exercise.notes}</div>
 						{/if}
 						{#if updated}
-							<div class="faint small num">Last set: {updated}</div>
+							<div class="faint small num">Last set: <LocalTime timestamp={updated} seconds /></div>
 						{/if}
 					</div>
 
